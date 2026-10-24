@@ -36,6 +36,10 @@
 #   hot restore shows the current and archived files side by side and offers an
 #   explicit N/y replacement. --restore-optimize / PGCC_RESTORE_OPTIMIZE can
 #   answer this non-interactively; unattended restore defaults to preserving it.
+#   Hot restore stops at the first pg_restore error by default. An explicit
+#   --restore-errors continue / PGCC_RESTORE_ERRORS=continue completes archive
+#   processing, writes the full output to a protected log, preserves the
+#   partially restored database, and still returns a nonzero final status.
 #   Displayed database and data-directory sizes use an aligned field of at most
 #   nine characters, including a space and a two-letter binary size unit.
 #   The interactive Restore picker likewise shows aligned archive sizes without
@@ -129,6 +133,7 @@
 #       --clear-wal YES|NO             Control emergency WAL reset before backup.
 #       --overwrite YES|NO             Allow drop/recreate during hot restore.
 #       --restore-optimize YES|NO      Restore archived optimize-claster.conf.
+#       --restore-errors POLICY        stop (default) or continue for pg_restore.
 #
 # Positional arguments:
 #   The backup and delete actions additionally accept VERSION CLUSTER after the
@@ -149,8 +154,8 @@
 #   PGCC_CLUSTER_NAME, PGCC_CLUSTER_PORT, PGCC_SCHEMA, PGCC_DB_USER,
 #   PGCC_DB_PASSWORD, PGCC_DATA_ROOT, PGCC_BACKUP_DIR, PGCC_BACKUP_FILE,
 #   PGCC_BACKUP_TYPE, PGCC_DATABASE, PGCC_BACKUP_BEFORE_DELETE,
-#   PGCC_CLEAR_WAL, PGCC_OVERWRITE, and PGCC_RESTORE_OPTIMIZE mirror the
-#   command-line options.
+#   PGCC_CLEAR_WAL, PGCC_OVERWRITE, PGCC_RESTORE_OPTIMIZE, and
+#   PGCC_RESTORE_ERRORS mirror the command-line options.
 #   PGCC_CLUSTER_PORT maps to --port; PGCC_DB_USER to --user;
 #   PGCC_DB_PASSWORD to --password; PGCC_DATABASE to --database.
 #   PGCC_SQL_FILE and PGCC_IF_MISSING mirror the SQL command-line options.
@@ -167,7 +172,7 @@
 
 set -Eeuo pipefail
 
-readonly SCRIPT_VERSION="2.6.4"
+readonly SCRIPT_VERSION="2.6.5"
 readonly SCRIPT_NAME="create-claster.sh"
 readonly SCRIPT_PATH="$(readlink -f -- "${BASH_SOURCE[0]}")"
 readonly SCRIPT_DIR="$(cd -- "$(dirname -- "${SCRIPT_PATH}")" && pwd -P)"
@@ -202,6 +207,7 @@ declare BACKUP_BEFORE_DELETE="yes"
 declare CLEAR_WAL="no"
 declare OVERWRITE_EXISTING="no"
 declare RESTORE_OPTIMIZE=""
+declare RESTORE_ERRORS="stop"
 declare TARGET_NAME_SET=0
 declare TARGET_PORT_SET=0
 declare TARGET_VERSION_SET=0
@@ -255,6 +261,7 @@ declare ARG_BACKUP_BEFORE_DELETE=""
 declare ARG_CLEAR_WAL=""
 declare ARG_OVERWRITE=""
 declare ARG_RESTORE_OPTIMIZE=""
+declare ARG_RESTORE_ERRORS=""
 declare -a POSITIONAL_ARGS=()
 
 usage() {
@@ -298,6 +305,10 @@ pgpro_scheduler включён в shared_preload_libraries, в lib_preloaded.con
 замена выполняется только после отдельного y/Y (Enter — отказ). Ключ
 --restore-optimize и PGCC_RESTORE_OPTIMIZE задают ответ без вопроса;
 автоматический restore по умолчанию настройки кластера не заменяет.
+По умолчанию pg_restore останавливается при первой ошибке. Ключ
+--restore-errors continue или PGCC_RESTORE_ERRORS=continue обрабатывает архив
+до конца, сохраняет полный вывод в защищённом журнале /var/log/postgresql,
+оставляет частично восстановленную БД и всё равно завершает сценарий с ошибкой.
 Размеры БД и каталогов данных показываются в выровненном поле шириной девять
 символов: две цифры после точки, пробел и двухбуквенная единица измерения.
 В интерактивном списке «Рестори» так же показываются размеры архивов; архивы
@@ -336,6 +347,7 @@ pgpro_scheduler включён в shared_preload_libraries, в lib_preloaded.con
                                       при горячем restore
       --restore-optimize ДА|НЕТ       Заменить optimize-claster.conf из hot-бэкапа;
                                       без значения в меню вопрос, в CLI — нет
+      --restore-errors РЕЖИМ          Ошибки pg_restore: stop|continue; по умолчанию stop
 
 Для backup и delete поддерживается форма pg_ctlcluster: два позиционных
 аргумента ВЕРСИЯ КЛАСТЕР после действия, например: backup 16 subsys.
@@ -352,7 +364,7 @@ pgpro_scheduler включён в shared_preload_libraries, в lib_preloaded.con
   PGCC_DB_PASSWORD, PGCC_DATA_ROOT, PGCC_BACKUP_DIR, PGCC_BACKUP_FILE,
   PGCC_BACKUP_TYPE, PGCC_DATABASE,
   PGCC_BACKUP_BEFORE_DELETE, PGCC_CLEAR_WAL, PGCC_OVERWRITE,
-  PGCC_RESTORE_OPTIMIZE.
+  PGCC_RESTORE_OPTIMIZE, PGCC_RESTORE_ERRORS.
 Приоритет значений: ключи командной строки > PGCC_* > значения конфига.
 PGCC_CLUSTER_PORT соответствует --port, PGCC_DB_USER — --user,
 PGCC_DB_PASSWORD — --password, PGCC_DATABASE — --database.
@@ -452,6 +464,8 @@ parse_args() {
             --overwrite=*) ARG_OVERWRITE="${1#*=}"; shift ;;
             --restore-optimize) option_value_required "$@"; ARG_RESTORE_OPTIMIZE="$2"; shift 2 ;;
             --restore-optimize=*) ARG_RESTORE_OPTIMIZE="${1#*=}"; [[ -n "${ARG_RESTORE_OPTIMIZE}" ]] || die "для ключа --restore-optimize требуется значение"; shift ;;
+            --restore-errors) option_value_required "$@"; ARG_RESTORE_ERRORS="$2"; shift 2 ;;
+            --restore-errors=*) ARG_RESTORE_ERRORS="${1#*=}"; [[ -n "${ARG_RESTORE_ERRORS}" ]] || die "для ключа --restore-errors требуется значение"; shift ;;
             --) shift; POSITIONAL_ARGS+=("$@"); break ;;
             -*) die "неизвестный ключ: $1 (используйте --help)" ;;
             *) POSITIONAL_ARGS+=("$1"); shift ;;
@@ -464,6 +478,13 @@ normalize_yes_no() {
         y|yes|true|1|д|да) printf 'yes' ;;
         n|no|false|0|н|нет) printf 'no' ;;
         *) die "ожидалось значение yes/no, получено: $1" ;;
+    esac
+}
+
+normalize_restore_errors() {
+    case "${1,,}" in
+        stop|continue) printf '%s' "${1,,}" ;;
+        *) die "ожидался режим ошибок restore stop|continue, получено: $1" ;;
     esac
 }
 
@@ -504,6 +525,7 @@ apply_runtime_options() {
     else
         RESTORE_OPTIMIZE=""
     fi
+    RESTORE_ERRORS="$(normalize_restore_errors "${ARG_RESTORE_ERRORS:-${PGCC_RESTORE_ERRORS:-stop}}")"
     BACKUP_TYPE="${ARG_BACKUP_TYPE:-${PGCC_BACKUP_TYPE:-cold}}"
     case "${BACKUP_TYPE,,}" in
         1|hot|горячий) BACKUP_TYPE=hot ;;
@@ -775,6 +797,7 @@ require_root() {
             PGCC_CLUSTER_NAME PGCC_CLUSTER_PORT PGCC_SCHEMA PGCC_DB_USER PGCC_DB_PASSWORD \
             PGCC_DATA_ROOT PGCC_BACKUP_DIR PGCC_BACKUP_FILE PGCC_BACKUP_TYPE PGCC_DATABASE \
             PGCC_BACKUP_BEFORE_DELETE PGCC_CLEAR_WAL PGCC_OVERWRITE PGCC_RESTORE_OPTIMIZE \
+            PGCC_RESTORE_ERRORS \
             PGCC_SQL_FILE PGCC_IF_MISSING; do
             [[ ! -v "$variable" ]] || config_env+=("$variable=${!variable}")
         done
@@ -3567,7 +3590,10 @@ restore_hot_backup() {
     local archive="$1" filename source_version source_database timestamp dump_name
     local row version name port status owner data log home socket_dir target_database stage metadata_file=""
     local create_target_database=no target_database_owner="" optimize_backup=""
+    local restore_log="" restore_log_dir=/var/log/postgresql restore_log_stamp=""
+    local restore_rc=0 restore_tee_rc=0 restore_error_count=0
     local -a hot_extract_entries=()
+    local -a restore_pipeline_status=()
     filename="${archive##*/}"
     if [[ "${filename}" =~ ^([0-9]+)-([A-Za-z0-9_][A-Za-z0-9_.-]*)-([0-9]{8})-([0-9]{6})-dmp\.tar\.gz$ ]]; then
         source_version="${BASH_REMATCH[1]}"
@@ -3683,10 +3709,37 @@ restore_hot_backup() {
     fi
     printf 'Восстановление базы %s в кластере %s/%s...\n' \
         "${target_database}" "${version}" "${name}"
-    runuser -u postgres -- "${home}/bin/pg_restore" --verbose --exit-on-error \
-        --host="${socket_dir}" --port="${port}" --dbname="${target_database}" \
-        "${stage}/${dump_name}" || die \
-        "не удалось восстановить горячий бэкап в базу ${target_database}"
+    if [[ "${RESTORE_ERRORS}" == stop ]]; then
+        runuser -u postgres -- "${home}/bin/pg_restore" --verbose --exit-on-error \
+            --host="${socket_dir}" --port="${port}" --dbname="${target_database}" \
+            "${stage}/${dump_name}" || die \
+            "не удалось восстановить горячий бэкап в базу ${target_database}"
+    else
+        [[ -d "${restore_log_dir}" && ! -L "${restore_log_dir}" ]] || die \
+            "небезопасный или отсутствующий каталог журналов ${restore_log_dir}"
+        restore_log_stamp="$(date +%Y%m%d-%H%M%S)"
+        restore_log="$(mktemp "${restore_log_dir}/create-claster-hot-restore-${version}-${name}-${target_database}-${restore_log_stamp}.XXXXXX.log")" || die \
+            "не удалось создать журнал горячего restore"
+        chmod 0600 -- "${restore_log}" || die "не удалось защитить журнал ${restore_log}"
+        printf 'Полный вывод pg_restore сохраняется в %s\n' "${restore_log}"
+        if runuser -u postgres -- env LC_ALL=C LANGUAGE=C "${home}/bin/pg_restore" --verbose \
+            --host="${socket_dir}" --port="${port}" --dbname="${target_database}" \
+            "${stage}/${dump_name}" 2>&1 | tee -- "${restore_log}"; then
+            restore_pipeline_status=("${PIPESTATUS[@]}")
+        else
+            restore_pipeline_status=("${PIPESTATUS[@]}")
+        fi
+        restore_rc="${restore_pipeline_status[0]}"
+        restore_tee_rc="${restore_pipeline_status[1]}"
+        chown root:postgres -- "${restore_log}" || die "не удалось назначить владельца журнала ${restore_log}"
+        chmod 0640 -- "${restore_log}" || die "не удалось установить права журнала ${restore_log}"
+        ((restore_tee_rc == 0)) || die "не удалось полностью записать журнал ${restore_log}"
+        if ((restore_rc != 0)); then
+            restore_error_count="$(grep -Eic '^pg_restore: (error|ошибка):' -- "${restore_log}" || true)"
+            ((restore_error_count > 0)) || restore_error_count=1
+            warn "pg_restore завершён с ошибками (${restore_error_count}); частично восстановленная база ${target_database} сохранена; журнал: ${restore_log}"
+        fi
+    fi
     if [[ -n "${optimize_backup}" ]]; then
         offer_hot_backup_optimize_restore "${version}" "${name}" "${optimize_backup}"
     else
@@ -3694,8 +3747,16 @@ restore_hot_backup() {
     fi
     rm -rf -- "${stage}"
     CLEANUP_DIR=""
+    if ((restore_rc != 0)); then
+        printf '\nОШИБКА: горячий restore базы %s завершён с ошибками (%s); база сохранена, журнал: %s\n' \
+            "${target_database}" "${restore_error_count}" "${restore_log}" >&2
+        exit "${restore_rc}"
+    fi
     printf 'Горячий бэкап восстановлен в %s/%s, база %s.\n' \
         "${version}" "${name}" "${target_database}"
+    if [[ -n "${restore_log}" ]]; then
+        printf 'Журнал pg_restore: %s\n' "${restore_log}"
+    fi
     pause
 }
 

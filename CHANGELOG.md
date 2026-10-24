@@ -4,6 +4,20 @@ All significant project changes are recorded in this file.
 
 [Русский оригинал](CHANGELOG_ru.md). This is a technical translation of the Russian changelog. Entries describe the respective historical releases, not necessarily current behavior. Historical artifact names and test results are retained; some referenced reports are no longer present in the current tree.
 
+## 2.6.5 — 2026-10-24
+
+- Patch release adding an explicit hot-restore error policy.
+- Added `--restore-errors stop|continue` and `PGCC_RESTORE_ERRORS`. The default
+  retains fail-fast `pg_restore --exit-on-error`. Continue mode processes the
+  complete archive, mirrors all restore output to a protected PostgreSQL log,
+  preserves a partially restored database, reports the error count and log path,
+  and still returns a nonzero final status when `pg_restore` reports errors.
+- A destructive eight-way WSL run completed successfully: all eight chains,
+  cleanup audits, live SQL `singl/struct-dirs`, and the new CLI/ENV contracts
+  passed. The journal records 3,880 PASS rows plus 120 successful return-code
+  comparisons, with 27/61 plan IDs fully confirmed and explicit untested
+  variants for the remaining 34.
+
 ## 2.6.4 — 2026-10-13
 
 - Patch release for selecting the renamed cluster's data placement and carrying
@@ -295,7 +309,7 @@ This patch release does not affect management of PostgreSQL clusters, databases,
 
 ## 2.1.2 — 2026-09-09
 
-- Added the final [2.1.2 test journal](TEST-2.1.2-journal-passed.md): 105 OK phases on seven Astra WSL systems. The journal is stored in the root; local intermediate journals in tests/ are excluded from Git.
+- Added the final `TEST-2.1.2-journal-passed.md`: 105 OK phases on seven Astra WSL systems. That historical journal remains available in Git history; the working tree now retains only the latest passed journal.
 - Improved diagnostics for missing clusters and `pg_lsclusters` errors, including before hot restore.
 - Bounded vendor-service operation times on Astra/WSL and removed unnecessary stop/disable/unmask calls; privilege escalation uses `sudo -n` without a TTY.
 - Cluster creation explicitly sets `peer` for local access and the selected host authentication method: MD5 through version 16, SCRAM for newer versions.

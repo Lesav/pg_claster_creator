@@ -2,7 +2,7 @@
 
 Manage PostgreSQL clusters on Astra Linux and compatible Debian-based systems using interactive Bash menus or command-line automation. Build Debian packages that install the tools and optionally deploy a cluster, restore a backup, or initialize a database from SQL.
 
-**Version:** 2.6.4 · **Language:** English | [Русский](README_ru.md)
+**Version:** 2.6.5 · **Language:** English | [Русский](README_ru.md)
 
 The spelling `claster` is retained in project, command, and package names for compatibility. Interactive messages and `--help` output are currently in Russian; script headers and manual pages include English documentation.
 
@@ -35,6 +35,13 @@ target file and the archived file are displayed side by side. Replacing the
 target requires a separate `y/Y` confirmation; Enter keeps the current file.
 `--restore-optimize yes|no` or `PGCC_RESTORE_OPTIMIZE=yes|no` supplies the answer
 without a prompt. Non-interactive restore defaults to `no`.
+
+Hot restore stops at the first `pg_restore` error by default. Set
+`--restore-errors continue` or `PGCC_RESTORE_ERRORS=continue` to process the
+remaining archive entries. Continue mode mirrors the full output to a protected
+`/var/log/postgresql/create-claster-hot-restore-*.log`, keeps the partially
+restored database, reports the error count and log path, and still exits
+nonzero. `stop` remains the safe default.
 
 New clusters receive `conf.d/optimize-claster.conf` with `max_wal_size = 4GB`,
 `min_wal_size = 1GB`, `shared_buffers = 2GB`, and
@@ -202,12 +209,12 @@ bash ./create-claster-deb.sh --config ./.new-claster.config \
   --mode 1 --non-interactive
 ```
 
-The output is `dist/claster-creator-2.6.4.deb`. Generated `dist/` contents are ignored by Git. GitFlic CI and GitHub Actions check and build the package, retain it as a job artifact, and publish DEB/checksum attachments for matching `vX.Y.Z` tags. GitHub Actions uses a hosted Ubuntu runner and the automatic job token. See [CI and release builds](CI.md) for requirements, release guards and verification scope.
+The output is `dist/claster-creator-2.6.5.deb`. Generated `dist/` contents are ignored by Git. GitFlic CI and GitHub Actions check and build the package, retain it as a job artifact, and publish DEB/checksum attachments for matching `vX.Y.Z` tags. GitHub Actions uses a hosted Ubuntu runner and the automatic job token. See [CI and release builds](CI.md) for requirements, release guards and verification scope.
 
 Install this scripts-only package on a host with the required repositories configured:
 
 ```bash
-sudo apt install ./dist/claster-creator-2.6.4.deb
+sudo apt install ./dist/claster-creator-2.6.5.deb
 ```
 
 | Mode | Action when the package is installed |
@@ -292,17 +299,16 @@ This path is inactive on ordinary physical or virtual Linux hosts. It does not c
 - [Russian README](README_ru.md) — technical translation of this guide.
 - [CHANGELOG.md](CHANGELOG.md) — release history in English; [Russian original](CHANGELOG_ru.md).
 - [TEST.md](TEST.md) — test preparation, full test plan, cleanup rules, and result criteria (Russian).
-- [TEST-2.6.4-journal-passed.md](TEST-2.6.4-journal-passed.md) — latest recorded test run (Russian).
+- [TEST-2.6.5-journal-passed.md](TEST-2.6.5-journal-passed.md) — latest recorded test run (Russian).
 - English manuals: cluster management, backup wrapper, package builder.
 - [tools/INDEX.md](tools/INDEX.md) — reusable helper catalog; check each helper's header and environment assumptions before use.
 
 After DEB installation, use `man create-claster.sh`, `man create-claster-backup.sh`, or `man create-claster-deb.sh`. Russian pages can be selected with `LANG=ru_RU.UTF-8 man create-claster.sh` when that locale is available.
 
-The recorded 2.6.4 destructive run covers eight WSL distributions with
-concurrency 8. All eight final chains, cleanup audits, live SQL
-`singl/struct-dirs`, rename placement, and hot-restore tuning contracts passed:
-3,840 PASS rows and 120 successful return-code comparisons, with no product
-failures. The journal
+The recorded 2.6.5 destructive run covers eight WSL distributions with
+concurrency 8. All eight chains, cleanup audits, live SQL `singl/struct-dirs`,
+and the new hot-restore error-policy contracts passed: 3,880 PASS rows and 120
+successful return-code comparisons, with no product failures. The journal
 fully confirms 27 of 61 plan IDs; 34 retain explicitly listed untested variants.
 The requested `passed` suffix means the executed checks passed; it does **not**
 mean full coverage.

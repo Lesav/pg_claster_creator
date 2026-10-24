@@ -1,4 +1,4 @@
-.TH CREATE-CLASTER.SH 1 "2026-10-13" "pg_claster_creator 2.6.4" "User Commands"
+.TH CREATE-CLASTER.SH 1 "2026-10-24" "pg_claster_creator 2.6.5" "User Commands"
 .SH NAME
 create-claster.sh \- prepare PostgreSQL packages and manage PostgreSQL clusters
 .SH SYNOPSIS
@@ -213,6 +213,16 @@ and template1 databases cannot be replaced.
 Control replacement of optimize-claster.conf from a hot backup without a
 confirmation prompt. In interactive mode, omission keeps the y/N question.
 Non-interactive restore defaults to no.
+.TP
+.BI "--restore-errors " POLICY
+Select pg_restore error handling for hot restore. The default
+.B stop
+uses --exit-on-error. With
+.BR continue ,
+the remaining archive entries are processed, all output is mirrored to a
+protected log under /var/log/postgresql, and the partially restored database is
+kept. Errors are counted and reported with the log path; the final status still
+remains nonzero.
 .SH POSITIONAL TARGET
 The
 .B backup
@@ -235,6 +245,10 @@ current and archived files are displayed in left and right terminal columns.
 A separate y/Y confirmation replaces the target; Enter keeps it. The
 --restore-optimize option or PGCC_RESTORE_OPTIMIZE supplies yes/no without a
 prompt; non-interactive restore defaults to no.
+Hot restore uses fail-fast pg_restore behavior by default. The --restore-errors
+option or PGCC_RESTORE_ERRORS can select continue mode. Continue mode retains
+the partially restored database and the full pg_restore log, but never converts
+restore errors into a successful exit status.
 Before a cold backup, the data-directory size is displayed in the same aligned
 nine-character format. Exact database and directory sizes in bytes are also
 stored in metadata.
@@ -292,8 +306,9 @@ Command-line options override the corresponding variables:
 .BR PGCC_BACKUP_BEFORE_DELETE ,
 .BR PGCC_CLEAR_WAL ,
 .BR PGCC_OVERWRITE ,
+.BR PGCC_RESTORE_OPTIMIZE ,
 and
-.BR PGCC_RESTORE_OPTIMIZE .
+.BR PGCC_RESTORE_ERRORS .
 .SH CLUSTER DELETION
 All supported server families use the same direct deletion procedure without
 pg_dropcluster: stop, verify pg_ctl status and systemd, then remove the exact

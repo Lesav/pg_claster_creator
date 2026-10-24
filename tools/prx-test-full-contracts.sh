@@ -224,7 +224,9 @@ for action in backup delete; do
 done
 for action in info install port move-data restore; do check "MAIN-POSITIONAL-REFUSED-$action" nonzero main_bad --action "$action" 16 qa; done
 check MAIN-UNKNOWN-ACTION nonzero main_bad --action invalid
-for option in --action --package --pg-version --cluster-name --port --schema --user --password --data-root --backup-dir --backup-file --backup-type --database --overwrite --restore-optimize; do
+check MAIN-BAD-RESTORE-ERRORS nonzero main_bad --restore-errors ignore
+check MAIN-RESTORE-ERRORS-EQUALS 0 main_bad --restore-errors=continue
+for option in --action --package --pg-version --cluster-name --port --schema --user --password --data-root --backup-dir --backup-file --backup-type --database --overwrite --restore-optimize --restore-errors; do
     check "MAIN-MISSING-${option#--}" nonzero main_bad "$option"
 done
 env_value() {
@@ -296,6 +298,12 @@ main_env_value() {
     apply_runtime_options
     [[ "${!field}" == "$cli_value" ]]
 }
+main_bad_restore_errors_env() {
+    source "$repo/create-claster.sh"; trap - EXIT
+    PGCC_RESTORE_ERRORS=ignore
+    apply_runtime_options
+}
+check MAIN-BAD-ENV-PGCC_RESTORE_ERRORS nonzero main_bad_restore_errors_env
 while read -r option variable field value cli_value; do
     check "MAIN-ENV-$variable" 0 main_env_value "$option" "$variable" "$field" "$value" "$cli_value"
 done <<'MAP'
@@ -319,5 +327,6 @@ done <<'MAP'
 --clear-wal PGCC_CLEAR_WAL CLEAR_WAL no yes
 --overwrite PGCC_OVERWRITE OVERWRITE_EXISTING no yes
 --restore-optimize PGCC_RESTORE_OPTIMIZE RESTORE_OPTIMIZE no yes
+--restore-errors PGCC_RESTORE_ERRORS RESTORE_ERRORS stop continue
 MAP
 ! grep -q $'\tFAIL\t' "$logs/results.tsv"

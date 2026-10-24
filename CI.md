@@ -4,8 +4,10 @@
 
 For release **2.5.7**, the scripts-only build, publisher tests, CLI/ENV
 contracts, isolated mode 5/6/create-replace regressions and the eight-WSL run
-described in [TEST.md](TEST.md) have completed without product failures; see
-[the journal](TEST-2.5.7-journal-passed.md) for its documented coverage gaps.
+described in [TEST.md](TEST.md) have completed without product failures. The
+historical `TEST-2.5.7-journal-passed.md`, including its documented coverage
+gaps, remains available in Git history; only the newest passed journal is kept
+in the working tree.
 The successful GitHub branch run for commit `08c77ab` verified the preceding
 CI setup. Publish reviewed release commits by fast-forwarding the default branch
 and `release/2.x`, then creating a new annotated version tag. Keep `release/1.x`
