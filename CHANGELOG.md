@@ -4,6 +4,15 @@ All significant project changes are recorded in this file.
 
 [Русский оригинал](CHANGELOG_ru.md). This is a technical translation of the Russian changelog. Entries describe the respective historical releases, not necessarily current behavior. Historical artifact names and test results are retained; some referenced reports are no longer present in the current tree.
 
+## 2.6.6 — 2026-12-08
+
+- Cluster installation now stops immediately when `pg_createcluster` fails.
+  The error includes the cluster name and exit code. The systemd unit is created
+  and enabled only after successful cluster creation.
+- Added the [Astra Linux DIGSIG guide](TANTOR_DIGSIG.md) for checking signature
+  enforcement and using a local key to sign Tantor binaries, extensions, and
+  application directories.
+
 ## 2.6.5 — 2026-10-24
 
 - Patch release adding an explicit hot-restore error policy.

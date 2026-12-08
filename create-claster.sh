@@ -172,7 +172,7 @@
 
 set -Eeuo pipefail
 
-readonly SCRIPT_VERSION="2.6.5"
+readonly SCRIPT_VERSION="2.6.6"
 readonly SCRIPT_NAME="create-claster.sh"
 readonly SCRIPT_PATH="$(readlink -f -- "${BASH_SOURCE[0]}")"
 readonly SCRIPT_DIR="$(cd -- "$(dirname -- "${SCRIPT_PATH}")" && pwd -P)"
@@ -1686,7 +1686,8 @@ EOF
     chown -R postgres:postgres "${data_dir}"
     run_parsec_aware pg_createcluster "${pg_ver}" "${cls_nm}" -p "${cls_pt}" --start-conf=auto \
         -d "${data_dir}" -l "${data_log}" --createclusterconf="${create_conf}" \
-        -- --auth-local=peer --auth-host="${auth_method}"
+        -- --auth-local=peer --auth-host="${auth_method}" || \
+        die "pg_createcluster: не удалось создать кластер ${pg_ver}/${cls_nm} (код=$?)"
     repair_wsl_cluster_syslog "$pg_ver" "$cls_nm" "$data_dir" "$data_log" || warn 'WSL syslog: требуется ручная проверка конфигурации'
 
     mkdir -p -- "${conf_dir}/conf.d"

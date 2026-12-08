@@ -1,4 +1,4 @@
-.TH CREATE-CLASTER.SH 1 "2026-10-24" "pg_claster_creator 2.6.5" "User Commands"
+.TH CREATE-CLASTER.SH 1 "2026-12-08" "pg_claster_creator 2.6.6" "User Commands"
 .SH NAME
 create-claster.sh \- prepare PostgreSQL packages and manage PostgreSQL clusters
 .SH SYNOPSIS
@@ -88,6 +88,12 @@ Create a cluster, database, schema, application roles, and systemd unit. If the
 requested port is occupied, non-interactive mode selects the next free port and
 prints a warning with a command for changing it later. Interactive mode prompts
 for another value.
+.PP
+If
+.BR pg_createcluster (1)
+fails, installation exits with an error before creating, enabling, or starting
+the systemd unit. Files and directories left by the failed attempt may need
+attention before retrying.
 .PP
 New clusters receive
 .B conf.d/optimize-claster.conf
